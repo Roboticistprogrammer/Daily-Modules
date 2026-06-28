@@ -2,6 +2,8 @@
 """Check pipeline configuration without displaying secret values."""
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -108,21 +110,32 @@ def online_checks() -> bool:
 
     ig_user_id = os.getenv("IG_USER_ID")
     token = os.getenv("ACCESS_TOKEN")
+    app_secret = os.getenv("APP_SECRET")
     version = os.getenv("GRAPH_API_VERSION", "v22.0")
     if token:
         try:
+            headers = {"Authorization": f"Bearer {token}"}
+            params = {}
+            if app_secret:
+                params["appsecret_proof"] = hmac.new(
+                    app_secret.encode("utf-8"),
+                    token.encode("utf-8"),
+                    hashlib.sha256,
+                ).hexdigest()
             if ig_user_id:
                 response = requests.get(
                     f"https://graph.facebook.com/{version}/{ig_user_id}",
-                    params={"fields": "id,username", "access_token": token},
+                    headers=headers,
+                    params={"fields": "id,username", **params},
                     timeout=20,
                 )
             else:
                 response = requests.get(
                     f"https://graph.facebook.com/{version}/me/accounts",
+                    headers=headers,
                     params={
                         "fields": "id,name,instagram_business_account",
-                        "access_token": token,
+                        **params,
                     },
                     timeout=20,
                 )
@@ -141,7 +154,17 @@ def online_checks() -> bool:
                     print("[failed] No connected Instagram Business account was found")
                     success = False
         except requests.RequestException as exc:
-            print(f"[failed] Instagram API check: {type(exc).__name__}")
+            response = getattr(exc, "response", None)
+            if response is not None:
+                try:
+                    error = response.json().get("error", {})
+                    message = error.get("message", type(exc).__name__)
+                    code = error.get("code", "unknown")
+                    print(f"[failed] Instagram API check: code={code}: {message}")
+                except ValueError:
+                    print(f"[failed] Instagram API check: {type(exc).__name__}")
+            else:
+                print(f"[failed] Instagram API check: {type(exc).__name__}")
             success = False
 
     return success

@@ -10,6 +10,25 @@ load_dotenv()
 GRAPH_API_VERSION = os.getenv("GRAPH_API_VERSION", "v22.0")
 
 
+def _raise_for_graph_error(response: requests.Response, action: str) -> None:
+    try:
+        response.raise_for_status()
+        return
+    except requests.HTTPError as exc:
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = {"error": {"message": response.text[:500]}}
+        error = payload.get("error", payload)
+        message = error.get("message", "Unknown Graph API error")
+        code = error.get("code")
+        subcode = error.get("error_subcode")
+        details = f"code={code}" if code is not None else "code=unknown"
+        if subcode is not None:
+            details = f"{details}, subcode={subcode}"
+        raise RuntimeError(f"Instagram {action} failed ({details}): {message}") from exc
+
+
 def _credentials() -> tuple[str, str, str | None]:
     ig_user_id = os.getenv("IG_USER_ID")
     token = os.getenv("ACCESS_TOKEN")
@@ -43,7 +62,7 @@ def post_story(image_url: str) -> dict:
             },
             timeout=30,
         )
-        container_response.raise_for_status()
+        _raise_for_graph_error(container_response, "container creation")
         creation_id = container_response.json()["id"]
 
         publish_response = session.post(
@@ -51,5 +70,5 @@ def post_story(image_url: str) -> dict:
             data={**common, "creation_id": creation_id},
             timeout=30,
         )
-        publish_response.raise_for_status()
+        _raise_for_graph_error(publish_response, "publish")
         return publish_response.json()
