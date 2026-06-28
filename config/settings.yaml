@@ -1,0 +1,15 @@
+project:
+  language: fa
+  timezone: Europe/Istanbul
+  brand:
+    handle: '@seyyed.jasemi'
+    colors:
+      bg: '#0b132b'
+      accent: '#1c5cff'
+generation:
+  model: gemini-3.1-flash-image
+  aspect_ratio: '9:16'
+  image_size: 2K
+  mime_type: image/jpeg
+storage:
+  prefix: stories
